@@ -918,8 +918,8 @@ let convId=makeConvId(),convTurn=0;
 function startType(){
   mode='type';Q=[];qi=0;hold=.25;budget=0;job=null;sendAfter=false;hist.length=0;convId=makeConvId();convTurn=0;cls();
   add({L:cells('TUPPUM-1 WEDGE TERMINAL ROM 1.0',2,0,-9),R:[],gap:0,full:true,row:0});
-  const intro={L:cells('The door of the House of Dust is bolted shut,\nUse this terminal to call on the shades who dwell inside.',0,0),R:[],gap:0,full:false,right:true,row:0};
-  add(intro);for(const e of intro.L)Q.push({e,bd:200});
+  const intro={L:cells('The door of the House of Dust is bolted shut, use this terminal to call on the shades who dwell inside.',0,0),R:[],gap:0,full:false,right:true,row:0};
+  add(intro);for(const e of intro.L)Q.push({e,bd:300});
   Q.push({f:()=>openPrompt(1)});
   inp.focus({preventScroll:true});
 }
