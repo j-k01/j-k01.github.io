@@ -35,7 +35,7 @@ body.dev #bar{display:flex}
 #opts{display:contents}#opt{display:none}.hasmore #opt{display:block}
 #more{display:none;flex-wrap:wrap;justify-content:center;gap:8px 14px;width:0;min-width:100%}.opts #more{display:flex}
 #sayf{display:flex;gap:6px;order:9;width:0;min-width:100%}
-body:not(.dev) #sayf{position:fixed;left:-9999px;top:0;width:1px;height:1px;min-width:0;opacity:0;overflow:hidden;pointer-events:none}
+body:not(.dev) #sayf{position:fixed;left:0;top:0;width:1px;height:1px;min-width:0;opacity:0;overflow:hidden;pointer-events:none}
 #say{flex:1;min-width:0;min-height:44px;font:400 21px VT323,monospace;padding:0 12px;border-radius:8px;border:1px solid #3a3d38;background:#0d0f0d;color:var(--acc)}
 #say:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
 #say::placeholder{color:#6f7468}
@@ -72,7 +72,7 @@ body:not(.dev) #sayf{position:fixed;left:-9999px;top:0;width:1px;height:1px;min-
 <button id="devbtn" type="button" aria-pressed="false">Controls</button>
 <div id="msg" role="status" aria-label="Loading"><svg viewBox="-1300 -1300 2600 2600" aria-hidden="true"><polygon points="-234,-716 -176,-400 -340,-634 -528,-939 -588,-848 -666,-754 -783,-647 -909,-556 -782,-482 -615,-377 -413,-237 -707,-290 -1004,-365 -977,-223 -971,-98 -979,41 -1004,176 -836,132 -658,92 -476,58 -299,32 -433,132 -579,232 -899,430 -766,525 -658,624 -580,718 -517,812 -434,671 -315,483 -219,343 -110,197 -88,582 -82,983 6,983 6,893 15,497 38,118 165,226 347,391 668,700 730,640 420,320 264,146 126,-16 528,-42 1001,-49 1002,-138 593,-144 183,-166 466,-485 739,-767 678,-827 346,-506 82,-274 112,-474 152,-688 194,-877 232,-1021 73,-995 -60,-989 -191,-999 -308,-1022"/></svg></div>
 <div id="cmp" hidden aria-label="Three side-by-side Enkidu versions"></div>
-<form id="sayf" hidden><input id="say" type="text" maxlength="240" autocomplete="off" spellcheck="false" placeholder="Type English, press Return" aria-label="English sentence to translate"><button type="submit" id="send">Send</button></form>
+<form id="sayf" hidden><input id="say" type="text" maxlength="240" autocomplete="off" spellcheck="false" enterkeyhint="send" placeholder="Type English, press Return" aria-label="English sentence to translate"><button type="submit" id="send">Send</button></form>
 <div id="bar">
 <div id="opts">
 <div class="grp" role="group" aria-label="Phosphor colour"><span>Phosphor</span><button id="ph-green" data-ph="green">Green</button><button id="ph-amber" data-ph="amber">Amber</button><button id="ph-white" data-ph="white">White</button></div>
@@ -108,7 +108,7 @@ const PH={
   white:{n:'P4 WHITE',c:[0.86,0.92,1.0],css:'#e2ebff',d:0.55}
 };
 const S={ph:'amber',baud:350,close:false,split:true,mode:0};
-const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches,coarse=matchMedia('(pointer:coarse)').matches;
 const isCu=ch=>ch.codePointAt(0)>=0x12000;
 
 function down(x,w,h,ow,oh,th){
@@ -745,27 +745,35 @@ const glow=new THREE.PointLight(0xffae2a,0,1.7,2);glow.position.set(0,.33,.3);sc
 renderer.shadowMap.autoUpdate=false;
 
 const views={far:{p:new THREE.Vector3(.68,.6,1.4),t:new THREE.Vector3(0,.23,.12)},close:{p:new THREE.Vector3(0,.365,1.02),t:new THREE.Vector3(0,.320,.02)}};
-let anim=null,moved=false;
-function free(){
-  const barH=isDev?$('bar').offsetHeight:0;
-  const bottom=barH?($('bar').getBoundingClientRect().top-8):(innerHeight-8);
-  return{top:8,h:Math.max(120,bottom-8)};
+let anim=null,moved=false,curOff=0;
+function free(forClose=S.close){
+  const vv=window.visualViewport,top=vv?vv.offsetTop+8:8,vh=vv?vv.height:innerHeight;
+  const kb=Math.max(0,innerHeight-vh-(vv?vv.offsetTop:0));
+  let bottom=(isDev&&$('bar').offsetHeight)?Math.min(top+vh-8,$('bar').getBoundingClientRect().top-8):(top+vh-8);
+  if(forClose&&(small||coarse)&&innerHeight>innerWidth&&kb<80)bottom=Math.min(bottom,top+vh*.54);
+  return{top,h:Math.max(120,bottom-top)};
+}
+const viewOff=(forClose=S.close)=>{const f=free(forClose);return innerHeight/2-(f.top+f.h/2)};
+function applyViewOffset(off){
+  const w=innerWidth,h=innerHeight;
+  camera.setViewOffset(w,h,0,off,w,h);camera.updateProjectionMatrix();
 }
 function viewFor(name){
-  const v=views[name],dir=v.p.clone().sub(v.t),f=free(),k=innerHeight/(2*Math.tan(camera.fov*Math.PI/360));
-  const [w,h]=name==='close'?[.57,.445]:[1.02,.78],d=Math.max(h*k/f.h,w*k/(innerWidth-16));
+  const close=name==='close',v=views[name],dir=v.p.clone().sub(v.t),f=free(close),k=innerHeight/(2*Math.tan(camera.fov*Math.PI/360));
+  const [w,h]=close?[.57,.445]:[1.02,.78],d=Math.max(h*k/f.h,w*k/(innerWidth-16));
   return{p:v.t.clone().add(dir.normalize().multiplyScalar(Math.min(4,d))),t:v.t.clone()};
 }
 function goView(name,instant){
-  const v=viewFor(name);moved=false;
-  if(instant||reduce){camera.position.copy(v.p);controls.target.copy(v.t);anim=null;return}
-  anim={p0:camera.position.clone(),t0:controls.target.clone(),p1:v.p,t1:v.t,k:0};
+  const v=viewFor(name),o1=viewOff(name==='close');moved=false;
+  if(instant||reduce){curOff=o1;applyViewOffset(curOff);camera.position.copy(v.p);controls.target.copy(v.t);anim=null;return}
+  anim={p0:camera.position.clone(),t0:controls.target.clone(),o0:curOff,p1:v.p,t1:v.t,o1,k:0};
 }
 function resize(){
-  const w=innerWidth,h=innerHeight,f=free();
+  const w=innerWidth,h=innerHeight,off=viewOff(S.close);
   document.documentElement.style.setProperty('--bar',(isDev?$('bar').offsetHeight:0)+'px');
-  renderer.setSize(w,h,false);camera.aspect=w/h;camera.setViewOffset(w,h,0,h/2-(f.top+f.h/2),w,h);camera.updateProjectionMatrix();
-  if(!moved&&!anim)goView(S.close?'close':'far',true);
+  renderer.setSize(w,h,false);camera.aspect=w/h;
+  if(anim){const v=viewFor(S.close?'close':'far');anim.p1=v.p;anim.t1=v.t;anim.o1=off;applyViewOffset(curOff)}
+  else{curOff=off;applyViewOffset(curOff);if(!moved)goView(S.close?'close':'far',true)}
 }
 function setDev(on){
   isDev=!!on;
@@ -813,7 +821,7 @@ const hw=(()=>{
     slideK.position.x=x;pushK.position.z=z1}};
 })();
 {const ray=new THREE.Raycaster(),ptr=new THREE.Vector2(),pcTargets=[mon,kb,standA,standB];
- let down=null;
+ let down=null,focusTap=false;
  const hitPC=e=>{
    const r=renderer.domElement.getBoundingClientRect();
    ptr.set(((e.clientX-r.left)/r.width)*2-1,-((e.clientY-r.top)/r.height)*2+1);
@@ -829,25 +837,35 @@ const hw=(()=>{
  renderer.domElement.addEventListener('pointerup',e=>{
    if(!down||e.pointerId!==down.id)return;
    const dist=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;
-   if(dist>=6)return;
+   if(dist>=6){focusTap=false;return}
    if(hitPC(e)){
      if(!S.close||moved){
        S.close=true;goView('close');syncUI();renderer.domElement.style.cursor='';
      }
+     focusTap=true;
      if(live&&mode==='type')inp.focus({preventScroll:true});
    }else if(S.close||moved){
+     focusTap=false;inp.blur();
      S.close=false;goView('far');syncUI();renderer.domElement.style.cursor='';
    }
  });
- renderer.domElement.addEventListener('pointercancel',()=>{down=null});
+ renderer.domElement.addEventListener('click',()=>{
+   if(focusTap&&live&&mode==='type')inp.focus({preventScroll:true});
+   focusTap=false;
+ });
+ renderer.domElement.addEventListener('pointercancel',()=>{down=null;focusTap=false});
 }
 addEventListener('resize',resize);
 new ResizeObserver(()=>{if(isDev)resize()}).observe($('bar'));
-if(window.visualViewport)visualViewport.addEventListener('resize',()=>{
-  const kb=Math.max(0,innerHeight-visualViewport.height-visualViewport.offsetTop);
-  if(isDev)$('bar').style.bottom=kb>40?kb+8+'px':'';
-  resize();
-});
+if(window.visualViewport){
+  const onVV=()=>{
+    const kb=Math.max(0,innerHeight-visualViewport.height-visualViewport.offsetTop);
+    if(isDev)$('bar').style.bottom=kb>40?kb+8+'px':'';
+    resize();
+  };
+  visualViewport.addEventListener('resize',onVV);
+  visualViewport.addEventListener('scroll',onVV);
+}
 
 function applyPhosphor(){const p=PH[S.ph];tint();uni.col.value.set(...p.c);glow.color.setRGB(...p.c);led.material.color.setRGB(...p.c);document.documentElement.style.setProperty('--acc',p.css)}
 function syncUI(){
@@ -1219,7 +1237,9 @@ function frame(){
   glow.intensity=.12+lit/900;
   keysUpdate(now);
   if(anim){anim.k=Math.min(1,anim.k+dt/.9);const e=anim.k<.5?2*anim.k*anim.k:1-(-2*anim.k+2)**2/2;
-    camera.position.lerpVectors(anim.p0,anim.p1,e);controls.target.lerpVectors(anim.t0,anim.t1,e);if(anim.k>=1)anim=null}
+    camera.position.lerpVectors(anim.p0,anim.p1,e);controls.target.lerpVectors(anim.t0,anim.t1,e);
+    curOff=anim.o0+(anim.o1-anim.o0)*e;applyViewOffset(curOff);
+    if(anim.k>=1)anim=null}
   controls.update();
   const eye=camera.position.clone(),v=eye.clone().sub(controls.target);let k=1;
   for(const [a,b,c] of [[controls.target.x,v.x,v.x>0?2.75:-2.75],[controls.target.z,v.z,v.z>0?3.3:-3.15]])if(Math.abs(b)>1e-6)k=Math.min(k,(c-a)/b);
