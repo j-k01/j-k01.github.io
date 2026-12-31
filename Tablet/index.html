@@ -302,7 +302,7 @@ renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x0c0b0a);scene.fog=new THREE.Fog(0x0c0b0a,4,15);
 const camera=new THREE.PerspectiveCamera(35,1,.01,20);
 const controls=new THREE.OrbitControls(camera,renderer.domElement);
-controls.enableDamping=true;controls.enablePan=false;controls.minDistance=.38;controls.maxDistance=4;controls.maxPolarAngle=1.48;
+controls.enableDamping=true;controls.enablePan=true;controls.screenSpacePanning=true;controls.panSpeed=.85;controls.minDistance=.38;controls.maxDistance=4;controls.maxPolarAngle=1.48;
 
 const ANI=Math.min(8,renderer.capabilities.getMaxAnisotropy());
 const NOISE=`varying vec2 vUv;
@@ -828,7 +828,7 @@ const hw=(()=>{
    ray.setFromCamera(ptr,camera);
    return ray.intersectObjects(pcTargets,true).length>0;
  };
- renderer.domElement.addEventListener('pointerdown',e=>{if(e.button===0)down={x:e.clientX,y:e.clientY,id:e.pointerId}});
+ renderer.domElement.addEventListener('pointerdown',e=>{if(!e.isPrimary){down=null;return}if(e.button===0)down={x:e.clientX,y:e.clientY,id:e.pointerId}});
  renderer.domElement.addEventListener('pointermove',e=>{
    if(e.buttons){renderer.domElement.style.cursor='';return}
    const on=hw.hit(e);if(on){renderer.domElement.style.cursor=on==='slide'?'ew-resize':'pointer';return}
@@ -1241,8 +1241,13 @@ function frame(){
     curOff=anim.o0+(anim.o1-anim.o0)*e;applyViewOffset(curOff);
     if(anim.k>=1)anim=null}
   controls.update();
+  const tx=Math.max(-2.4,Math.min(2.4,controls.target.x)),ty=Math.max(-.45,Math.min(1.85,controls.target.y)),tz=Math.max(-2.8,Math.min(3.0,controls.target.z));
+  if(tx!==controls.target.x||ty!==controls.target.y||tz!==controls.target.z){
+    camera.position.x+=tx-controls.target.x;camera.position.y+=ty-controls.target.y;camera.position.z+=tz-controls.target.z;
+    controls.target.set(tx,ty,tz);
+  }
   const eye=camera.position.clone(),v=eye.clone().sub(controls.target);let k=1;
-  for(const [a,b,c] of [[controls.target.x,v.x,v.x>0?2.75:-2.75],[controls.target.z,v.z,v.z>0?3.3:-3.15]])if(Math.abs(b)>1e-6)k=Math.min(k,(c-a)/b);
+  for(const [a,b,c] of [[controls.target.x,v.x,v.x>0?2.75:-2.75],[controls.target.y,v.y,v.y>0?2.15:-.60],[controls.target.z,v.z,v.z>0?3.3:-3.15]])if(Math.abs(b)>1e-6)k=Math.min(k,(c-a)/b);
   indoors+=(k-indoors)*Math.min(1,dt*9);if(indoors<.999)camera.position.copy(controls.target).addScaledVector(v,indoors);
   renderer.render(scene,camera);camera.position.copy(eye);requestAnimationFrame(frame);
 }
